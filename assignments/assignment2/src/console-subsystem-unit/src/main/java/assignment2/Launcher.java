@@ -19,10 +19,11 @@ import assignment2.view.impl.swing.RadarView;
  * Entry point of the Console Subsystem Unit.
  * Creates model, view and serial channel and wires them to the controller.
  */
+@SuppressWarnings("unused") // for unused views
 public final class Launcher {
 
     /** Number of sectors, same as NUM_SECTORS in config.h. */
-    private static final int NUM_SECTORS = 18;
+    private static final int NUM_SECTORS = 25;
     /** Serial speed, same as in setUpper.cpp. */
     private static final int BAUD_RATE = 9600;
     /** Port used when none is given on the command line. */
@@ -52,7 +53,8 @@ public final class Launcher {
         final List<View> views = new ArrayList<>();
         // the views are created on the Swing thread, like every other view call
         SwingUtilities.invokeAndWait(() -> {
-            views.add(new LoggerView());
+            //? views.add(new LoggerView());
+            views.add(new CliView(NUM_SECTORS));
             views.add(new RadarView(NUM_SECTORS));
             // CliView and LoggerView both write on the terminal and would mix their output:
             // use the CLI alone, in place of the two lines above

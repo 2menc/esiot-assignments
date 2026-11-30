@@ -7,7 +7,7 @@
 
 // radar
 /** Number of sectors the 180 degrees of the horizon are divided into. */
-#define NUM_SECTORS 18
+#define NUM_SECTORS 25
 
 // pins
 #define PIN_TEMPSENSOR A2 // pwm/analog capable
@@ -24,8 +24,8 @@
 // consts
 #define TENSION_MAPPING_FACTOR 0.004883f // 5.0V / (2^10) values;
 
-#define D1 20 // cm
-#define D2 50 // cm
+#define D1 15 // cm
+#define D2 30 // cm
 
 // scan speed, in ticks spent on each sector (fewer ticks = faster).
 // At least 3: the servo needs 2 ticks to reach the sector before it is switched off.
