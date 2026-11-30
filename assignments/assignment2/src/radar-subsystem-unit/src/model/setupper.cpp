@@ -28,7 +28,7 @@ void setupSystem(RSUscheduler* scheduler) {
     Button* reset = new TactileButton(PIN_BUTTON_3);
     AngleSensor* pot = new Potentiometer(PIN_POTENTIOMETER);
     TemperatureSensor* temp = new AnalogTemperatureSensor(PIN_TEMPSENSOR);
-    DistanceSensor* sonar = new UltrasonicSensor(PIN_TIRGGER, PIN_ECHO);
+    DistanceSensor* sonar = new UltrasonicSensor(PIN_TRIGGER, PIN_ECHO);
     ServoMotor* servo = new ServoMotor(PIN_SERVO);
     Light* greenLed = new Led(PIN_LED_GREEN);
     Light* redLed = new Led(PIN_LED_RED);
