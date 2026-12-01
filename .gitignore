@@ -1,3 +1,14 @@
 libraries/
 *.mp4
 video.md
+
+build/
+.gradle/
+
+*-workspace
+
+.vscode/
+
+bin/
+
+.pio

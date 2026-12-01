@@ -1,0 +1,205 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{pdflscape}
+\usepackage{caption}
+\usepackage{float}  % [H]: keeps every figure and table exactly where it is written
+\usepackage[hidelinks]{hyperref}
+
+\setlist{itemsep=2pt,topsep=4pt}
+\sloppy
+\emergencystretch=3em
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\NOOBJ}{\code{NO\_OBJECT}}
+
+\title{Assignment \#02 -- Smart Radar System (SRS)\\[2pt]
+\large Embedded Systems and IoT -- a.y.\ 2026/2027}
+\author{Valente Domenico, 0001171156}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\section{Overview}
+
+The Smart Radar System (SRS) is made of two subsystems connected through a serial line:
+the \emph{Radar Subsystem Unit} (RSU), running on an Arduino, which sweeps a sonar mounted
+on a servo motor and detects objects, and the \emph{Console Subsystem Unit} (CSU), running on
+a PC, which shows the state of the system and the detections.
+\\
+The RSU software is organised as a set of periodic \emph{tasks}, each one implementing a
+\emph{synchronous finite state machine}: at every period (``tick'') the task reads its
+inputs, evaluates the conditions for the transitions and executes the
+corresponding actions. \textbf{No task performs blocking operations} (\code{delay()}).
+
+\section{Architecture}
+
+\subsection{Tasks}
+
+The RSU sw has five tasks, scheduled by a simple cooperative scheduler.
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{llY}
+\toprule
+Task & Period & Responsibility \\
+\midrule
+\code{Input}      & 50 ms & Reads buttons, potentiometer and temperature sensor \\
+\code{Controller} & 50 ms & System FSM, decides what the other tasks must do \\
+\code{Radar}      & 50 ms & Moves the servo and reads the sonar sector by sector \\
+\code{Ui}         & 50 ms & manages LEDs blinking \\
+\code{Communication}       & 50 ms & Serial communication with the CSU \\
+\bottomrule
+\end{tabularx}
+\caption{RSU tasks.}
+\end{table}
+
+\subsection{Communication between tasks}
+
+\code{Controller} is the only task that
+exchanges messages with all the others, while \code{Input}, \code{Radar},
+\code{Ui} and \code{Communication} never communicate directly with each other. In particular,
+the Controller forwards to the other tasks the data coming from the sensors
+(\code{temperature}, \code{potentiometer angle}, ..) and from the Radar (\code{sectorMeasure}).
+\\
+The messages can be of two kinds: \emph{events}, sent once when something happens
+(e.g.\ \code{buttonClicked}), and \emph{values}, sent at every tick, of which the receiver uses the latest one.
+
+\begin{table}[H]
+\small
+\begin{tabularx}{\linewidth}{llY}
+\toprule
+Message & From $\rightarrow$ To & Content \\
+\midrule
+\code{buttonClicked}  & Input $\rightarrow$ Controller & event: \code{start}, \code{stop} or \code{reset} \\
+\code{potAngle}       & Input $\rightarrow$ Controller & value: angle $0$--$180^\circ$ set with the potentiometer \\
+\code{temperature}    & Input $\rightarrow$ Controller & value: temperature in $^\circ$C\\
+\code{cmd}            & Comm $\rightarrow$ Controller  & event: \code{take}, \code{release}, \code{reset}, \code{angle(v)} (from CSU) \\
+\code{controlMode}    & Controller $\rightarrow$ Radar & value: \code{none}, \code{auto} or \code{manual} \\
+\code{speed}          & Controller $\rightarrow$ Radar & value: ticks per sector, S1 or S2 \\
+\code{temperature}    & Controller $\rightarrow$ Radar & value: used to calibrate the distance sensor \\
+\code{targetAngle}    & Controller $\rightarrow$ Radar & value: the angle the servo has to reach in manual mode \\
+\code{sectorMeasure}  & Radar $\rightarrow$ Controller & event: sector number and measured distance) \\
+\code{state}          & Controller $\rightarrow$ Ui, Comm & value: \code{Idle}, \code{Working}, \code{Pre-alarm}, \code{Alarm} \\
+\code{sector, distance} & Controller $\rightarrow$ Ui, Comm & event: last measurement, for LCD and CSU \\
+\bottomrule
+\end{tabularx}
+\caption{Messages exchanged between the tasks.}
+\label{tab:messages}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.85\textheight,keepaspectratio]{charts/assignment2_stateDiagram.jpg}
+\caption{FSMs of the RSU tasks and messages exchanged between them.}
+\label{fig:fsm}
+\end{figure}
+
+\newpage
+\section{Implementation notes}
+
+\begin{itemize}
+  \item \textbf{Scheduler.} A cooperative scheduler with a base period of 50~ms calls the
+        \code{tick()} method of every task. Each task is a class with an \code{init()} and a
+        \code{tick()} method and keeps its state in an \code{enum}. The devices (sonar,
+        servo, LEDs, buttons, LCD) are wrapped in dedicated classes, so the tasks never access
+        the pins directly.
+  \item \textbf{Sonar calibration.} The temperature $T$ (in $^\circ$C) is used to compute the
+        speed of sound $v \approx 331.5 + 0.6\,T$ m/s. The distance is
+        $d = v\cdot t/2$, where $t$ is the measured round-trip time of the echo
+        (measured in a non-blocking way).
+  \item \textbf{Temperature sensor.} For a TMP36, $T = (V - 0.5)\cdot 100$, with
+        $V$ the voltage read on the analog pin.
+  \item \textbf{Deep sleep.} When entering \emph{Idle}, the Controller turns off all LEDs, LCD and servo, sends \code{STATE:idle} to the CSU and puts the MCU in power-down mode (avr deep sleep; the serial line does not work during sleep, hence the message is sent first).
+        The START button is connected to an interrupt capable pin (the only interrupt-capable pin by default are pin 2 and 3, in this project has been used the \code{EnableInterrupt} library, in order to make the pin 8 interrupt-capable, needed to wake up the MCU) and wakes up the MCU from the deep sleep power plan;
+        after waking up the interrupt is detached and the scheduler gets restarted.
+  \item \textbf{Parameters.} $N$ (sectors), $D_1$, $D_2$, $S_1$, $S_2$ and the pin
+        assignment are defined in a single configuration header.\\
+        \textbf{Values used}: {$N=25$, $D_1=15$ cm, $D_2=30$ cm, $S_1=6s$ ticks, $S_2=3$ ticks}.
+\end{itemize}
+
+\section{Serial protocol and Console Subsystem Unit}
+
+The RSU and the CSU exchange text lines terminated by \code{\textbackslash n}.
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{llY}
+\toprule
+Direction & Message & Meaning \\
+\midrule
+RSU $\rightarrow$ CSU & \code{STATE:<IDLE|WORKING|PREALARM|ALARM>} & current state \\
+RSU $\rightarrow$ CSU & \code{SECTOR:<n>:<0 \code{|} 1<cm>} & sector $n$ and distance in cm (\code{-1} if no object) \\
+CSU $\rightarrow$ RSU & \code{cmd:TAKE} / \code{cmd:RELEASE} & take / release the remote control of the radar (in \emph{Alarm}) \\
+CSU $\rightarrow$ RSU & \code{cmd:value:<0..180>} & requested radar angle (remote control) \\
+CSU $\rightarrow$ RSU & \code{cmd:RESET} & same as the RESET button \\
+\bottomrule
+\end{tabularx}
+\caption{Serial protocol.}
+\end{table}
+
+\subsection{CSU structure}
+The CSU is a Java GUI and CLI application that shows the current state of the RSU and the state of the $N$ sectors (you can remotely control the RSU only with the GUI application). In \emph{Alarm} state, it enables the optional controls:
+\textsc{Take control}, the input for the radar angle, \textsc{Reset} and
+\textsc{Release control}.
+\\
+It uses a Model View Controller pattern in which the controller (\code{RadarController}) controls the RX and TX messages, listening on a separate Thread (\code{MessageReaderAgent}) in order not to interfere with or saturate the main thread (it performs blocking operations).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.8\textheight,keepaspectratio]{charts/assignment2_classDiagram.jpg}
+\caption{Class diagram, showing the main characteristics of both RSU c++ and CSU java programs (some details could differ from the actual codebase).}
+\label{fig:classdiagram}
+\end{figure}
+
+
+\newpage
+\section{Hardware}
+
+The circuit is based on an Arduino Uno. Figure~\ref{fig:breadboard} shows the representation of the schema.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.8\textheight,keepaspectratio]{schemas/breadboard.png}
+\caption{Breadboard schema.}
+\label{fig:breadboard}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{llY}
+\toprule
+Component & Pin & Notes \\
+\midrule
+START button  & {8} & interrupt-capable pin, wakes up the MCU \\
+STOP button   & {13} & \\
+RESET button  & {12} & \\
+Sonar         & {6 - 7} & echo - trigger \\
+Servo motor   & {9} & PWM \\
+Green LED     & {4} & with pull-down \\
+Red LED       & {5} & with pull-down \\
+Potentiometer & {A3} & \\
+Temperature sensor   & {A2} & \\
+LCD (I2C)     & {A4 / A5} & SDA / SCL \\
+\bottomrule
+\end{tabularx}
+\caption{Pin assignment.}
+\label{tab:pins}
+\end{table}
+
+\section{Demo and useful links}
+
+\href{https://liveunibo-my.sharepoint.com/:f:/g/personal/domenico_valente4_studio_unibo_it/IgBPkYMA69nXQK9Sfq5Cp4ccATIUFjWuQrgngk_JlxY_d74?e=Gx4xx6}{Videos of the working system, showing the Arduino wiring and different UIs, shared as UNIBO OneDrive link}.
+\\\\
+\href{https://github.com/2menc/esiot-assignments}{Link to the GitHub repository }(forked from \href{https://github.com/pslab-unibo/esiot-2026-2027}{pslab-unibo/esiot-2026-2027}).
+
+\end{document}
