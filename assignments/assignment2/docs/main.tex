@@ -10,8 +10,8 @@
 \usepackage{enumitem}
 \usepackage{pdflscape}
 \usepackage{caption}
+\usepackage{float}  % [H]: keeps every figure and table exactly where it is written
 \usepackage[hidelinks]{hyperref}
-\usepackage{hyperref}
 
 \setlist{itemsep=2pt,topsep=4pt}
 \sloppy
@@ -47,7 +47,7 @@ corresponding actions. \textbf{No task performs blocking operations} (\code{dela
 
 The RSU sw has five tasks, scheduled by a simple cooperative scheduler.
 
-\begin{table}[h]
+\begin{table}[H]
 \centering
 \begin{tabularx}{\linewidth}{llY}
 \toprule
@@ -74,7 +74,7 @@ the Controller forwards to the other tasks the data coming from the sensors
 The messages can be of two kinds: \emph{events}, sent once when something happens
 (e.g.\ \code{buttonClicked}), and \emph{values}, sent at every tick, of which the receiver uses the latest one.
 
-\begin{table}[h]
+\begin{table}[H]
 \small
 \begin{tabularx}{\linewidth}{llY}
 \toprule
@@ -97,13 +97,14 @@ Message & From $\rightarrow$ To & Content \\
 \label{tab:messages}
 \end{table}
 
-\begin{figure}[p]
+\begin{figure}[H]
 \centering
-\includegraphics[width=\linewidth,height=1.0\textheight,keepaspectratio]{charts/assignment2_stateDiagram.jpg}
+\includegraphics[width=\linewidth,height=0.85\textheight,keepaspectratio]{charts/assignment2_stateDiagram.jpg}
 \caption{FSMs of the RSU tasks and messages exchanged between them.}
 \label{fig:fsm}
 \end{figure}
 
+\newpage
 \section{Implementation notes}
 
 \begin{itemize}
@@ -119,28 +120,28 @@ Message & From $\rightarrow$ To & Content \\
   \item \textbf{Temperature sensor.} For a TMP36, $T = (V - 0.5)\cdot 100$, with
         $V$ the voltage read on the analog pin.
   \item \textbf{Deep sleep.} When entering \emph{Idle}, the Controller turns off all LEDs, LCD and servo, sends \code{STATE:idle} to the CSU and puts the MCU in power-down mode (avr deep sleep; the serial line does not work during sleep, hence the message is sent first).
-        The START button is connected to an interrupt capable pin and wakes up the MCU from the deep sleep power plan;
+        The START button is connected to an interrupt capable pin (the only interrupt-capable pin by default are pin 2 and 3, in this project has been used the \code{EnableInterrupt} library, in order to make the pin 8 interrupt-capable, needed to wake up the MCU) and wakes up the MCU from the deep sleep power plan;
         after waking up the interrupt is detached and the scheduler gets restarted.
   \item \textbf{Parameters.} $N$ (sectors), $D_1$, $D_2$, $S_1$, $S_2$ and the pin
         assignment are defined in a single configuration header.\\
         \textbf{Values used}: {$N=25$, $D_1=15$ cm, $D_2=30$ cm, $S_1=6s$ ticks, $S_2=3$ ticks}.
 \end{itemize}
 
-\section{Serial protocol and Console Subsystem}
+\section{Serial protocol and Console Subsystem Unit}
 
 The RSU and the CSU exchange text lines terminated by \code{\textbackslash n}.
 
-\begin{table}[h]
+\begin{table}[H]
 \centering
 \begin{tabularx}{\linewidth}{llY}
 \toprule
 Direction & Message & Meaning \\
 \midrule
-RSU $\rightarrow$ CSU & \code{STATE:<idle|working|prealarm|alarm>} & current state \\
-RSU $\rightarrow$ CSU & \code{SECTOR:<n>:<cm>} & sector $n$ and distance in cm (\code{-1} if no object) \\
-CSU $\rightarrow$ RSU & \code{TAKE} / \code{RELEASE} & take / release the remote control of the radar (in \emph{Alarm}) \\
-CSU $\rightarrow$ RSU & \code{ANGLE:<0..180>} & requested radar angle (remote control) \\
-CSU $\rightarrow$ RSU & \code{RESET} & same as the RESET button \\
+RSU $\rightarrow$ CSU & \code{STATE:<IDLE|WORKING|PREALARM|ALARM>} & current state \\
+RSU $\rightarrow$ CSU & \code{SECTOR:<n>:<0 \code{|} 1<cm>} & sector $n$ and distance in cm (\code{-1} if no object) \\
+CSU $\rightarrow$ RSU & \code{cmd:TAKE} / \code{cmd:RELEASE} & take / release the remote control of the radar (in \emph{Alarm}) \\
+CSU $\rightarrow$ RSU & \code{cmd:value:<0..180>} & requested radar angle (remote control) \\
+CSU $\rightarrow$ RSU & \code{cmd:RESET} & same as the RESET button \\
 \bottomrule
 \end{tabularx}
 \caption{Serial protocol.}
@@ -150,32 +151,30 @@ CSU $\rightarrow$ RSU & \code{RESET} & same as the RESET button \\
 The CSU is a Java GUI and CLI application that shows the current state of the RSU and the state of the $N$ sectors (you can remotely control the RSU only with the GUI application). In \emph{Alarm} state, it enables the optional controls:
 \textsc{Take control}, the input for the radar angle, \textsc{Reset} and
 \textsc{Release control}.
+\\
+It uses a Model View Controller pattern in which the controller (\code{RadarController}) controls the RX and TX messages, listening on a separate Thread (\code{MessageReaderAgent}) in order not to interfere with or saturate the main thread (it performs blocking operations).
 
-It uses a Model View Controller pattern in which the controller (\code{RadarController}) controls the RX and TX messages, listening on a separate Thread (\code{MessageReaderAgent}) in order not to interfere and saturate the main thread (it performs blocking operations).
-
-
-\begin{figure}[h]
+\begin{figure}[H]
 \centering
 \includegraphics[width=\linewidth,height=0.8\textheight,keepaspectratio]{charts/assignment2_classDiagram.jpg}
 \caption{Class diagram, showing the main characteristics of both RSU c++ and CSU java programs (some details could differ from the actual codebase).}
-\label{fig:class diagram}
+\label{fig:classdiagram}
 \end{figure}
 
 
-
-
+\newpage
 \section{Hardware}
 
 The circuit is based on an Arduino Uno. Figure~\ref{fig:breadboard} shows the representation of the schema.
 
-\begin{figure}[h]
+\begin{figure}[H]
 \centering
 \includegraphics[width=\linewidth,height=0.8\textheight,keepaspectratio]{schemas/breadboard.png}
 \caption{Breadboard schema.}
-\label{fig:breadboard schema}
+\label{fig:breadboard}
 \end{figure}
 
-\begin{table}[h]
+\begin{table}[H]
 \centering
 \begin{tabularx}{\linewidth}{llY}
 \toprule
