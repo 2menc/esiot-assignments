@@ -5,7 +5,7 @@
 /* wifi network info */
 
 const char* ssid = "LittleBarfly";
-const char* password = "esiot2025";
+const char* password = "esiot-2026";
 
 /* MQTT server address */
 const char* mqtt_server = "broker.mqtt-dashboard.com";
